@@ -3965,17 +3965,11 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         log_line('LOAD FAILED:\n' + msg)
-        # ★ v7.0.1：实时失败时不要只弹框/空转。若本地有完整历史面板，
-        #   自动切到最近一个交易日（历史回看），至少让 12 页有数据可看。
-        #   只尝试一次，避免坏面板反复触发；新页云快照不受影响。
-        if not (self.data or {}).get('F') and not self._fallback_tried:
-            latest = self._latest_local_panel()
-            if latest and latest != self.live_tag:
-                self._fallback_tried = True
-                self.lbl.setText(f'实时数据不可用，正在切到本地 {_pretty_date(latest)}…')
-                log_line(f'live load failed; offline fallback -> {latest}')
-                QTimer.singleShot(200, (lambda t=latest: self.load_history(t)))
-                return
+        # ★ v7.0.1 热修：**不再自动加载旧演示数据**。
+        #   旧逻辑会在今日面板缺失时，把本地最近的 2026-09-22 演示面板
+        #   直接摆出来，顶栏还写着「实盘」，用户会以为程序拿 9 月数据
+        #   冒充今天。现在今日面板（20261210）已随包内置；失败就明确报错，
+        #   由用户决定是否从「回看日期」手动查看历史，绝不擅自切日期。
         self.lbl.setText('加载失败 — 请检查网络后按 F5 重试')
         if not (self.data or {}).get('F'):
             try:
