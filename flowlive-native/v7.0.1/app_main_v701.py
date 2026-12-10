@@ -729,7 +729,16 @@ grow_pool=False 时榜单池**只读不写**：pool.update()/flush() 都不调�
                 log_line(f'calendar/purge skipped: {e}')
         except Exception as e:
             self.failed.emit(f'{type(e).__name__}: {e}\n{traceback.format_exc()[-600:]}')
-        out = self._gather(data_dir, grow_pool=True)
+            return
+        # ★ v7.0.1 修复：_gather 原来在 try 之外。前置步骤失败（如今日面板
+        #   不存在）时只发 failed 不返回，线程仍会继续跑 _gather，最终在后台
+        #   抛未捕获异常；界面永远停在「计算特征与辨识度…」。现在失败即返回，
+        #   并把 _gather 也纳入捕获，保证 failed/done 必有一个到达界面。
+        try:
+            out = self._gather(data_dir, grow_pool=True)
+        except Exception as e:
+            self.failed.emit(f'{type(e).__name__}: {e}\n{traceback.format_exc()[-600:]}')
+            return
         self.done.emit(out)
 
 
@@ -2534,6 +2543,7 @@ class MainWindow(QMainWindow):
         self._auto_ms = AUTO_MS_DEFAULT
         self._auto_on = False
         self._fail_streak = 0            # v7.0.0：连续失败次数（自动刷新退避用）
+        self._fallback_tried = False     # v7.0.1：实时失败后是否已尝试切本地历史
         self._auto_next_s = 0.0          # 下一轮自动刷新的间隔（秒，日志/状态栏用）
         self._leader_last_ts = 0.0       # v7.0.0：上次自动龙头分析时间（限频）
         self.backfiller = None
@@ -3902,6 +3912,25 @@ class MainWindow(QMainWindow):
         self.worker.failed.connect(self.on_fail)
         self.worker.start()
 
+    def _latest_local_panel(self):
+        """返回本地最近一个有完整三件套（panel json / panel npy / index json）的交易日 tag。"""
+        try:
+            data_dir = current_data_dir()
+            tags = []
+            for name in os.listdir(data_dir):
+                if not (name.startswith('panel_') and name.endswith('.npy')):
+                    continue
+                tag = name[6:-4]
+                if not (len(tag) == 8 and tag.isdigit()):
+                    continue
+                ok = all(os.path.exists(os.path.join(data_dir, f'{kind}_{tag}.{ext}'))
+                         for kind, ext in (('panel', 'json'), ('panel', 'npy'), ('index', 'json')))
+                if ok:
+                    tags.append(tag)
+            return max(tags) if tags else None
+        except Exception:
+            return None
+
     def on_fail(self, msg):
         '''失败时给用户看得懂的提示；原始堆栈只进日志，不弹窗。
 
@@ -3935,8 +3964,19 @@ class MainWindow(QMainWindow):
             log_line(f'refresh failed streak={self._fail_streak}')
         except Exception:
             pass
-        self.lbl.setText('加载失败 — 请检查网络后按 F5 重试')
         log_line('LOAD FAILED:\n' + msg)
+        # ★ v7.0.1：实时失败时不要只弹框/空转。若本地有完整历史面板，
+        #   自动切到最近一个交易日（历史回看），至少让 12 页有数据可看。
+        #   只尝试一次，避免坏面板反复触发；新页云快照不受影响。
+        if not (self.data or {}).get('F') and not self._fallback_tried:
+            latest = self._latest_local_panel()
+            if latest and latest != self.live_tag:
+                self._fallback_tried = True
+                self.lbl.setText(f'实时数据不可用，正在切到本地 {_pretty_date(latest)}…')
+                log_line(f'live load failed; offline fallback -> {latest}')
+                QTimer.singleShot(200, (lambda t=latest: self.load_history(t)))
+                return
+        self.lbl.setText('加载失败 — 请检查网络后按 F5 重试')
         if not (self.data or {}).get('F'):
             try:
                 for c in self._chart_widgets():
