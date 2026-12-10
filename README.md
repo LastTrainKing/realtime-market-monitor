@@ -1,3 +1,16 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="FlowLive · A 股资金流向" width="100%">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square" alt="Python">
+  <img src="https://img.shields.io/badge/PySide6-desktop-41CD52?style=flat-square" alt="PySide6">
+  <img src="https://img.shields.io/badge/Rust-stable-B7410E?style=flat-square" alt="Rust">
+  <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/latest-v7.0.0-22C55E?style=flat-square" alt="v7.0.0">
+  <img src="https://img.shields.io/badge/license-see%20LICENSE.md-6B7280?style=flat-square" alt="License">
+</p>
+
 # 实时看盘软件（A 股资金流向）· 历史版本归档
 
 > 一套围绕 **A 股盘中资金流向** 的桌面看盘工具的历史版本归档仓库。
@@ -10,6 +23,25 @@
 >
 > ⚠️ **使用前必读**：[接口使用风险](#九接口使用风险必读) ·
 > [免责声明](DISCLAIMER.md) · [许可状态](LICENSE.md)
+
+---
+
+## 🆕 v7.0.0：复原版 + 反风控改造（2026-12-10）
+
+[`flowlive-native/v7.0.0/`](flowlive-native/v7.0.0/) 是基于 v2.0.6 复原并优化的可运行版本，目标不是「加功能」，而是**在保留原版界面的前提下降低再次被封 IP 的概率**。
+
+| 改动 | v2.0.6 | v7.0.0 |
+|---|---|---|
+| 页签数量 | 13（含「开盘检测」） | 12（移除开盘检测 UI） |
+| 默认刷新 | 6 秒 | 60 秒，可选 30 秒 / 60 秒 / 3 分钟 / 5 分钟 |
+| 请求节流 | 无统一限速 | `core/netguard.py` 令牌桶：10 req/s，burst 15 |
+| 失败重试 | 固定间隔 | 指数退避 + 抖动，连续失败封顶 10 分钟 |
+| 轮询抖动 | 无 | 每轮 ±18%，避免固定节奏特征 |
+| 中文批注 | 分散 | 顶部改造说明 + 函数 docstring + [`docs/中文批注_v7.0.0.md`](flowlive-native/v7.0.0/docs/中文批注_v7.0.0.md) |
+
+> 「开盘检测」的 UI 与填表循环已删除；它依赖的 `OpenSnapWorker` 快照链路仍保留，因为「个股异动」的九张表复用同一份快照。
+>
+> 验收：12/12 页截图与 v2.0.6 同口径比对，页签栏以下 **0 像素差异**；成品 EXE `8,371,752 B`，`--shot` 退出码 0。
 
 ---
 
